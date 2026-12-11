@@ -1,0 +1,84 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# IntelliJ / Android Studio / VS Code
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+
+# Flutter & Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+**/doc/api/
+**/*.g.dart.tmp
+app.*.symbols
+app.*.map.json
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Android & Signing Credentials
+**/android/.gradle/
+**/android/build/
+**/android/captures/
+**/android/local.properties
+**/android/key.properties
+**/*.jks
+**/*.keystore
+**/*.p12
+
+# Gradle Wrapper
+!**/android/gradlew
+!**/android/gradlew.bat
+!**/android/gradle/wrapper/gradle-wrapper.jar
+!**/android/gradle/wrapper/gradle-wrapper.properties
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Firebase Credentials & Local Emulator
+**/google-services.json
+**/*service-account*.json
+**/firebase-adminsdk-*.json
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+functions/node_modules/
+functions/lib/
+functions/dist/
+functions/.runtimeconfig.json
+
+# Graphify Knowledge Graph (artefak lokal & hasil regenerasi)
+# GRAPH_REPORT.md tetap dipertahankan untuk orientasi tim
+graphify-out/cache/
+graphify-out/20*/
+graphify-out/manifest.json
+graphify-out/cost.json
+graphify-out/.graphify_*
+graphify-out/.needs_update
+graphify-out/graph.html
+graphify-out/graph.json

@@ -1,0 +1,296 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isMember(hid) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid));
+    }
+
+    function isCoordinator(hid) {
+      return isMember(hid) &&
+        get(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid)).data.role in ['coordinator', 'koordinator'];
+    }
+
+    function hasNoForbiddenUserFields() {
+      return !('role' in request.resource.data) &&
+             !('isCoordinator' in request.resource.data) &&
+             !('isAdmin' in request.resource.data) &&
+             !('membershipStatus' in request.resource.data);
+    }
+
+    // Koleksi Profil Pengguna
+    match /users/{uid} {
+      allow read: if isAuthenticated() && request.auth.uid == uid;
+
+      allow create: if isAuthenticated() && request.auth.uid == uid && hasNoForbiddenUserFields() && (
+        (!('householdId' in request.resource.data) || request.resource.data.householdId == null || request.resource.data.householdId == '') ||
+        (
+          request.resource.data.householdId is string &&
+          request.resource.data.householdId.size() > 0 &&
+          existsAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId)/members/$(request.auth.uid)) &&
+          getAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId)/members/$(request.auth.uid)).data.uid == request.auth.uid
+        )
+      );
+
+      allow update: if isAuthenticated() && request.auth.uid == uid && hasNoForbiddenUserFields() && (
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['householdId'])) ||
+        (
+          (!('householdId' in resource.data) || resource.data.householdId == null || resource.data.householdId == '') &&
+          request.resource.data.householdId is string &&
+          request.resource.data.householdId.size() > 0 &&
+          existsAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId)/members/$(request.auth.uid)) &&
+          getAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId)/members/$(request.auth.uid)).data.uid == request.auth.uid
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // Koleksi Rumah Kontrakan
+    match /households/{hid} {
+      allow read: if isMember(hid);
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.inviteCode is string &&
+        request.resource.data.inviteCode.size() == 6 &&
+        existsAfter(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid)).data.role in ['coordinator', 'koordinator'] &&
+        getAfter(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid)).data.joinOrder == 1 &&
+        getAfter(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid)).data.uid == request.auth.uid &&
+        existsAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)) &&
+        getAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.householdId == hid &&
+        getAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.memberCount == 1 &&
+        getAfter(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.code == request.resource.data.inviteCode &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.householdId == hid;
+
+      allow update: if isCoordinator(hid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'choreTasks', 'updatedAt']) &&
+        (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() >= 3 && request.resource.data.name.size() <= 40)) &&
+        (!('choreTasks' in request.resource.data) || (request.resource.data.choreTasks is list && request.resource.data.choreTasks.size() >= 1 && request.resource.data.choreTasks.size() <= 12)) &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.inviteCode == resource.data.inviteCode;
+
+      allow delete: if false;
+
+      // Subkoleksi Anggota Rumah
+      match /members/{uid} {
+        allow list: if isMember(hid);
+        allow get: if isMember(hid) || (isAuthenticated() && request.auth.uid == uid);
+
+        allow create: if isAuthenticated() &&
+          request.auth.uid == uid &&
+          request.resource.data.uid == uid && (
+            (
+              request.resource.data.role in ['coordinator', 'koordinator'] &&
+              request.resource.data.joinOrder == 1 &&
+              !exists(/databases/$(database)/documents/households/$(hid)) &&
+              existsAfter(/databases/$(database)/documents/households/$(hid)) &&
+              getAfter(/databases/$(database)/documents/households/$(hid)).data.createdBy == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/households/$(hid)).data.inviteCode is string &&
+              existsAfter(/databases/$(database)/documents/invites/$(getAfter(/databases/$(database)/documents/households/$(hid)).data.inviteCode)) &&
+              getAfter(/databases/$(database)/documents/invites/$(getAfter(/databases/$(database)/documents/households/$(hid)).data.inviteCode)).data.householdId == hid &&
+              existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+              getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.householdId == hid
+            ) ||
+            (
+              request.resource.data.role in ['member', 'anggota'] &&
+              exists(/databases/$(database)/documents/households/$(hid)) &&
+              !exists(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid)) &&
+              exists(/databases/$(database)/documents/invites/$(get(/databases/$(database)/documents/households/$(hid)).data.inviteCode)) &&
+              get(/databases/$(database)/documents/invites/$(get(/databases/$(database)/documents/households/$(hid)).data.inviteCode)).data.householdId == hid &&
+              existsAfter(/databases/$(database)/documents/invites/$(get(/databases/$(database)/documents/households/$(hid)).data.inviteCode)) &&
+              getAfter(/databases/$(database)/documents/invites/$(get(/databases/$(database)/documents/households/$(hid)).data.inviteCode)).data.memberCount ==
+                get(/databases/$(database)/documents/invites/$(get(/databases/$(database)/documents/households/$(hid)).data.inviteCode)).data.memberCount + 1 &&
+              request.resource.data.joinOrder == getAfter(/databases/$(database)/documents/invites/$(get(/databases/$(database)/documents/households/$(hid)).data.inviteCode)).data.memberCount &&
+              existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+              getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.householdId == hid
+            )
+          );
+
+        allow update: if isMember(hid) &&
+          request.auth.uid == uid &&
+          request.resource.data.uid == resource.data.uid &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.joinOrder == resource.data.joinOrder &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone', 'updatedAt']) &&
+          (request.resource.data.phone == null ||
+            (request.resource.data.phone is string &&
+             request.resource.data.phone.matches('^\\+628[0-9]{7,12}$'))) &&
+          request.resource.data.updatedAt == request.time;
+        allow delete: if isCoordinator(hid) && request.auth.uid != uid;
+      }
+
+      // Subkoleksi Transaksi (Client Atomic Write sesuai DEC-019, 100% immutable)
+      match /transactions/{txId} {
+        allow read: if isMember(hid);
+
+        allow create: if isMember(hid) &&
+          request.resource.data.id == txId &&
+          request.resource.data.householdId == hid &&
+          request.resource.data.createdBy == request.auth.uid &&
+          request.resource.data.amountTotal is int &&
+          request.resource.data.amountTotal > 0 &&
+          request.resource.data.splitMode in ['equal', 'custom'] &&
+          request.resource.data.category in ['Makanan', 'Kebersihan', 'Listrik dan Air', 'Lainnya'] &&
+          request.resource.data.payerUid is string &&
+          exists(/databases/$(database)/documents/households/$(hid)/members/$(request.resource.data.payerUid)) &&
+          request.resource.data.participantUids is list &&
+          request.resource.data.participantUids.size() >= 1 &&
+          request.resource.data.participantUids.toSet().size() == request.resource.data.participantUids.size() &&
+          request.resource.data.payerUid in request.resource.data.participantUids &&
+          request.resource.data.participants is list &&
+          request.resource.data.participants.size() == request.resource.data.participantUids.size() &&
+          (!('storeName' in request.resource.data) || request.resource.data.storeName == null || (request.resource.data.storeName is string && request.resource.data.storeName.size() <= 60)) &&
+          (!('receiptPath' in request.resource.data) || request.resource.data.receiptPath == null || request.resource.data.receiptPath == 'households/' + hid + '/receipts/' + txId + '.jpg') &&
+          request.resource.data.createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+
+      // Subkoleksi Utang-Piutang (Client Atomic Write DEC-019 + Settlement 2-Langkah DEC-007)
+      match /debts/{debtId} {
+        allow read: if isMember(hid);
+
+        allow create: if isMember(hid) &&
+          request.resource.data.id == debtId &&
+          request.resource.data.householdId == hid &&
+          request.resource.data.transactionId is string &&
+          request.resource.data.fromUid is string &&
+          request.resource.data.toUid is string &&
+          debtId == request.resource.data.transactionId + '_' + request.resource.data.fromUid &&
+          request.resource.data.fromUid != request.resource.data.toUid &&
+          exists(/databases/$(database)/documents/households/$(hid)/members/$(request.resource.data.fromUid)) &&
+          exists(/databases/$(database)/documents/households/$(hid)/members/$(request.resource.data.toUid)) &&
+          !exists(/databases/$(database)/documents/households/$(hid)/transactions/$(request.resource.data.transactionId)) &&
+          existsAfter(/databases/$(database)/documents/households/$(hid)/transactions/$(request.resource.data.transactionId)) &&
+          getAfter(/databases/$(database)/documents/households/$(hid)/transactions/$(request.resource.data.transactionId)).data.payerUid == request.resource.data.toUid &&
+          request.resource.data.fromUid in getAfter(/databases/$(database)/documents/households/$(hid)/transactions/$(request.resource.data.transactionId)).data.participantUids &&
+          request.resource.data.amount is int &&
+          request.resource.data.amount > 0 &&
+          request.resource.data.status == 'belum_bayar' &&
+          request.resource.data.paidMarkedAt == null &&
+          request.resource.data.confirmedAt == null &&
+          request.resource.data.createdAt == request.time;
+
+        allow update: if isMember(hid) &&
+          resource.data.status != 'lunas' &&
+          request.resource.data.id == resource.data.id &&
+          request.resource.data.transactionId == resource.data.transactionId &&
+          request.resource.data.householdId == resource.data.householdId &&
+          request.resource.data.fromUid == resource.data.fromUid &&
+          request.resource.data.toUid == resource.data.toUid &&
+          request.resource.data.amount == resource.data.amount &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt == request.time && (
+            // Transisi 1: Debtor menandai "Saya Sudah Bayar"
+            (
+              resource.data.status == 'belum_bayar' &&
+              request.resource.data.status == 'menunggu_konfirmasi' &&
+              request.auth.uid == resource.data.fromUid &&
+              request.resource.data.paidMarkedAt == request.time &&
+              request.resource.data.confirmedAt == null &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidMarkedAt', 'updatedAt'])
+            ) ||
+            // Transisi 2: Creditor mengonfirmasi "Konfirmasi Diterima" (anti self-confirmation)
+            (
+              resource.data.status == 'menunggu_konfirmasi' &&
+              request.resource.data.status == 'lunas' &&
+              request.auth.uid == resource.data.toUid &&
+              request.auth.uid != resource.data.fromUid &&
+              request.resource.data.paidMarkedAt == resource.data.paidMarkedAt &&
+              request.resource.data.confirmedAt == request.time &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'confirmedAt', 'updatedAt'])
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // Subkoleksi Piket (P0-8 + DEC-021: Rotasi Mingguan & Tugas Kustom Dinamis)
+      match /chores/{choreId} {
+        allow read: if isMember(hid);
+
+        allow create: if isCoordinator(hid) &&
+          request.resource.data.id == choreId &&
+          request.resource.data.householdId == hid &&
+          request.resource.data.weekKey is string &&
+          request.resource.data.slotIndex is int &&
+          request.resource.data.slotIndex >= 0 &&
+          request.resource.data.task is string &&
+          request.resource.data.task.size() >= 3 &&
+          request.resource.data.task.size() <= 40 &&
+          request.resource.data.assigneeUid is string &&
+          exists(/databases/$(database)/documents/households/$(hid)/members/$(request.resource.data.assigneeUid)) &&
+          request.resource.data.status == 'belum' &&
+          request.resource.data.doneAt == null;
+
+        allow update: if isMember(hid) && (
+          (
+            isCoordinator(hid) &&
+            request.resource.data.id == resource.data.id &&
+            request.resource.data.householdId == resource.data.householdId
+          ) ||
+          (
+            request.auth.uid == resource.data.assigneeUid &&
+            resource.data.status == 'belum' &&
+            request.resource.data.status == 'selesai' &&
+            request.resource.data.assigneeUid == resource.data.assigneeUid &&
+            request.resource.data.task == resource.data.task &&
+            request.resource.data.weekKey == resource.data.weekKey &&
+            request.resource.data.doneAt == request.time &&
+            request.resource.data.doneByUid == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneByUid'])
+          )
+        );
+
+        allow delete: if isCoordinator(hid);
+      }
+
+      // Subkoleksi Riwayat Aktivitas
+      match /activity/{id} {
+        allow read: if isMember(hid);
+        allow write: if false;
+      }
+    }
+
+    // Koleksi Kode Undangan
+    match /invites/{code} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.code == code &&
+        request.resource.data.memberCount == 1 &&
+        request.resource.data.householdId is string &&
+        existsAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId)) &&
+        getAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId)).data.createdBy == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId)).data.inviteCode == code &&
+        existsAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId)/members/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId)/members/$(request.auth.uid)).data.role in ['coordinator', 'koordinator'];
+
+      allow update: if isAuthenticated() &&
+        request.resource.data.code == resource.data.code &&
+        request.resource.data.householdId == resource.data.householdId &&
+        request.resource.data.householdName == resource.data.householdName &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.memberCount == resource.data.memberCount + 1 &&
+        existsAfter(/databases/$(database)/documents/households/$(resource.data.householdId)/members/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/households/$(resource.data.householdId)/members/$(request.auth.uid)).data.uid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/households/$(resource.data.householdId)/members/$(request.auth.uid)).data.role in ['member', 'anggota'];
+
+      allow delete: if false;
+    }
+
+    // Deny-by-default untuk dokumen lainnya
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

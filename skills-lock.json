@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "skills": {
+    "flutter-accessibility": {
+      "source": "gabuldev/flutter-skills",
+      "sourceType": "github",
+      "skillPath": "skills/flutter-accessibility/SKILL.md",
+      "computedHash": "8e1b5ede3bf943ff75ffbefce8cde450df41ae943c664aed06f51c4704efa815"
+    },
+    "flutter-design-system": {
+      "source": "gabuldev/flutter-skills",
+      "sourceType": "github",
+      "skillPath": "skills/flutter-design-system/SKILL.md",
+      "computedHash": "84f82abe33e99bdffef1e1e460984f16f8f92091088115b0ad24ff0a65d2c704"
+    },
+    "flutter-theming": {
+      "source": "gabuldev/flutter-skills",
+      "sourceType": "github",
+      "skillPath": "skills/flutter-theming/SKILL.md",
+      "computedHash": "50c05c5e332594828070cffad03ff351233ced643054fef245bb3ce87a235507"
+    },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Deny all by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isHouseholdMember(hid) {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/households/$(hid)/members/$(request.auth.uid));
+    }
+
+    // Foto Struk Belanja: households/{hid}/receipts/{fileName}
+    match /households/{hid}/receipts/{fileName} {
+      allow read: if isHouseholdMember(hid);
+      allow create: if isHouseholdMember(hid)
+        && fileName.matches('.*\\.jpg$')
+        && request.resource.size <= 512000 // Maksimal 500 KB (512.000 byte)
+        && request.resource.contentType == 'image/jpeg';
+      allow update: if false;
+      allow delete: if isHouseholdMember(hid)
+        && (resource.metadata == null || !('uploadedBy' in resource.metadata) || resource.metadata.uploadedBy == request.auth.uid);
+    }
+  }
+}
